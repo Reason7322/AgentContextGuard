@@ -1,6 +1,6 @@
 # Forge -> Qwen Handoff
 
-**PRODUCT INCOMPLETE pending live acceptance.** The standalone context
+**PRODUCT INCOMPLETE pending active-turn acceptance.** The standalone context
 guard RC on `forge/standalone` implements measurement, identity validation,
 thresholds, steering and durable reservations. See PROJECT_STATUS.md for
 build provenance and README.md for configuration and rollback.
@@ -8,7 +8,15 @@ build provenance and README.md for configuration and rollback.
 Source and installed CLI each passed 13 tests on Python 3.15 with disposable
 HTTP and Unix WebSocket servers. Wheel installation and pip check passed.
 The systemd unit validated with a temporary executable substitution only.
-No live services were changed. Python 3.11 and live compatibility are unverified.
+No live services were changed. Python 3.11 and live active-turn behavior are unverified.
+
+## Live idle dry run
+
+Installed RC from 35fcc3c5d7ac91b3b2f74a28c72db4dc1ddf442d with a temporary
+configuration and resolved socket target. One idle thread, exact model match
+and one idle slot retaining 79,004 of 131,072 tokens. The dry-run command
+returned INFO idle slot, exit 0. No reservation or instruction. README updated.
+No runtime edits, deployment or rollback needed. Active testing deferred.
 
 Exclusive provider mapping is essential. Unconfirmed sends retain their
 reservation to prevent duplicates. Inspect affected turns manually and

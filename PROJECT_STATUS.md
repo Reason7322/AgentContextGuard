@@ -1,6 +1,6 @@
 # AgentContextGuard — standalone release candidate
 
-**PRODUCT INCOMPLETE pending live acceptance.** Version 1.0.0rc1 on
+**PRODUCT INCOMPLETE pending active-turn acceptance.** Version 1.0.0rc1 on
 `forge/standalone` builds on 2335fee528aa64d1bf77d9aca8cc568a78445621.
 The goal is independent context monitoring and timely, targeted checkpoint
 instructions without starting models or agents or executing project actions.
@@ -26,7 +26,15 @@ and removal guide, optional systemd user unit and fixture tests.
   executable was absent as expected. systemd-analyze --user verify passed
   with ExecStart redirected to the temporary CLI.
 - No live deployment, service activation, agent/model launch or publication.
-  Python 3.11 and live API compatibility remain untested.
+  Python 3.11 and live active-turn behavior remain untested.
+
+## Live idle dry run
+
+Installed RC from 35fcc3c5d7ac91b3b2f74a28c72db4dc1ddf442d with a temporary
+configuration and resolved socket target. One idle thread, exact model match
+and one idle slot retaining 79,004 of 131,072 tokens. The dry-run command
+returned INFO idle slot, exit 0. No reservation or instruction. README updated.
+No runtime edits, deployment or rollback needed. Active testing deferred.
 
 ## Limits and rollback
 

@@ -62,8 +62,18 @@ curl -fsS http://127.0.0.1:8080/v1/models
 curl -fsS http://127.0.0.1:8080/slots
 ```
 
-Use the socket path from your App Server configuration. There is no automatic
-discovery. Replace the first five settings below with your verified values.
+Use the Unix socket itself. The guard rejects a symbolic link as the final
+path component. If your App Server exposes a link, resolve it first.
+
+```sh
+readlink -e "$HOME/.codex/app-server.sock"
+```
+
+Set `socket` to the printed path. If nothing prints, check the configured
+path and whether the server is running. Recheck the target after a server
+restart. There is no automatic discovery.
+
+Replace the first five settings below with your verified values.
 The last four show the defaults.
 
 ```toml
@@ -107,6 +117,23 @@ and turn IDs and checks for decreasing usage. It sends with expectedTurnId and
 requires the matching turnId in reply. Polling can miss short requests.
 Leave headroom for polling, instruction processing and the checkpoint itself.
 Acceptance confirms the server reply only. The agent may still fail to save work.
+
+### Reading a dry run
+
+A live read-only check of the installed 1.0.0rc1 CLI on Fedora 45 found one
+idle Codex thread and one idle llama.cpp slot. The slot still reported
+79,004 tokens out of 131,072 from earlier processing. The guard ignored
+that retained count, exited with code 0 and created no delivery state.
+
+```text
+INFO idle slot
+```
+
+This confirms connectivity, loaded-thread discovery, model and capacity
+checks, and idle handling. It does not establish active-turn ownership.
+During generation, look for `used`, `capacity`, `threshold` and `turn_key`.
+At the default 85% of 131,072 tokens the first qualifying count is 111,412.
+`would steer` means the target passed the checks without sending a message.
 
 ### Duplicate protection and recovery
 
@@ -159,4 +186,5 @@ configuration and state directories described above.
 
 Tests use disposable loopback HTTP and Unix WebSocket fixtures. Set
 `GUARD_CLI="$venv/bin/agent-context-guard"` in the test environment to exercise
-the installed command. Live model and agent compatibility remains unverified.
+the installed command. Active-turn selection and delivery have
+been tested with fixtures only. The live check covered an idle pair.
