@@ -1,21 +1,162 @@
+> This application is 100% vibe coded by OpenAI GPT-6. Use it at your own discretion.
+
 # AgentContextGuard
 
-Shared Forge/Qwen/Glimmer/KatCoder/ChatGPT engineering project.
+AgentContextGuard watches a running llama.cpp server and sends a checkpoint
+instruction to one active Codex turn before its context fills. It runs locally
+without inference. It never starts either service, types into a terminal,
+executes Git, edits the monitored project or ends a session. The receiving
+agent can act on the instruction using its own permissions.
 
-## Workspace ownership
+**1.0.0rc1 · Linux · Python 3.11+ · [MIT](LICENSE)**
 
-- Forge: /home/reason/Projects/ForgeProjects/AgentContextGuard
-- Qwen: /home/reason/Projects/QwenProjects/AgentContextGuard
-- Glimmer: /home/reason/Projects/GlimmerProjects/AgentContextGuard
-- KatCoder: /home/reason/Projects/KatCoderProjects/AgentContextGuard
-- ChatGPT: /home/reason/Projects/ChatGPTProjects/AgentContextGuard
-- Neutral exchange: /home/reason/Projects/AgentHandoff/AgentContextGuard.git
-- Durable GitHub mirror: https://github.com/Reason7322/AgentContextGuard
+## Is this setup supported?
 
-Use the handoff remote for agent-to-agent transfer.
-Use the github remote for durable off-machine checkpoints.
-Every meaningful checkpoint must push and verify the same branch/SHA on both remotes.
-Do not merge into main merely to checkpoint.
-Do not copy working directories between agents.
-Use /home/reason/Projects/ChatGPTProjects/GitSafety/gitsafety clone URL DIR for further clones. Plain Git clones lack local hooks.
-Before publication run /home/reason/Projects/ChatGPTProjects/GitSafety/gitsafety release [archives...].
+Use a trusted, single-user host with an **exclusive pairing** of an existing
+Codex App Server and an existing single-slot llama.cpp server.
+
+- The configured Codex provider must route exclusively to this endpoint
+  and model. No other clients, background inference, model switching,
+  outstanding requests from previous turns or shared routers may use it.
+  The socket must belong to your user and speak WebSocket over Unix.
+- A llama.cpp task ID is **not** a Codex turn ID. No shared request identifier
+  exists in these responses. The guard relies on your explicit confirmation
+  of exclusivity plus runtime checks. If you cannot guarantee this topology,
+  leave `dedicated = false`. All modes will refuse the configuration.
+- Use a server exposing `GET /v1/models` with one exact `data[].id` and
+  `meta.n_ctx`, and `GET /slots` with one slot reporting `n_ctx`,
+  `is_processing`, `id_task` and current `n_prompt_tokens`.
+  [llama.cpp server source](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/server-context.cpp)
+  reports the running token buffer including decoded tokens. Adding
+  `n_decoded` would double count. Builds with different counter semantics
+  are unsupported. Idle slots can retain stale counters and are ignored.
+- The [Codex App Server](https://developers.openai.com/codex/app-server/)
+  must support initialization, `thread/loaded/list`, `thread/read`,
+  `thread/turns/list` and `turn/steer`. The guard requires one active
+  CLI, VS Code or appServer thread, an exact resolved working directory,
+  matching modelProvider and an inProgress latest turn. It checks model
+  IDs when exposed by Codex. Otherwise the dedicated provider mapping and
+  exact server model ID establish identity. Multiple active threads, even
+  outside the workspace, incomplete listings and unknown states block delivery.
+
+## Install from a source checkout
+
+Use a Python installation with venv and pip. The sole runtime dependency,
+`websockets`, supplies the Unix WebSocket transport.
+
+```sh
+venv="$HOME/.local/share/agentcontextguard/venv"
+python3 -m venv "$venv"
+"$venv/bin/python" -m pip install .
+export PATH="$venv/bin:$PATH"
+config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/agentcontextguard"
+mkdir -p "$config_dir"
+cp -n config.example.toml "$config_dir/config.toml"
+```
+
+Edit that TOML file. For example, for an existing provider named `local`
+serving a model aliased to `local-code`, first inspect the server.
+
+```sh
+curl -fsS http://127.0.0.1:8080/v1/models
+curl -fsS http://127.0.0.1:8080/slots
+```
+
+Use the socket path from your App Server configuration. There is no automatic
+discovery. Replace the first five settings below with your verified values.
+The last four show the defaults.
+
+```toml
+dedicated = true
+model = "local-code"
+provider = "local"
+workspace = "~/src/example"
+socket = "~/.codex/app-server.sock"
+endpoint = "http://127.0.0.1:8080"
+threshold = "85%"
+interval = 5
+message = "Pause new work. Save progress and write a handoff, then stop."
+```
+
+Paths must be absolute or start with `~/`. Use a loopback HTTP origin with
+an explicit port (127.0.0.1, localhost or [::1]). Redirects, proxies,
+credentials and URL paths are unsupported. Set `interval` to 1–3600 seconds.
+Use an integer percentage string from "1%" through "100%" (rounded up to a
+whole token), or replace the threshold with e.g. `threshold = 28000`.
+Equality triggers. Customize `message` with plain text up to 16384 characters,
+for example "Save tests and document the failing case. Stop before committing."
+
+## Operate
+
+```sh
+agent-context-guard status
+agent-context-guard dry-run --config "$config_dir/config.toml"
+agent-context-guard once
+agent-context-guard watch
+```
+
+The first two commands perform the same read-only check, including duplicate
+lookup. Neither writes state or steers. Run them during generation.
+`once` can send immediately. `watch` polls until stopped and retries service
+checks after errors. Restart it to reload settings. Logs go to stderr.
+Exit codes are 0 for a completed check (including idle or below threshold),
+1 for a refused or failed check and 2 for invalid configuration or arguments.
+
+At threshold the guard repeats discovery and sampling, verifies stable task
+and turn IDs and checks for decreasing usage. It sends with expectedTurnId and
+requires the matching turnId in reply. Polling can miss short requests.
+Leave headroom for polling, instruction processing and the checkpoint itself.
+Acceptance confirms the server reply only. The agent may still fail to save work.
+
+### Duplicate protection and recovery
+
+Before sending, the guard exclusively creates and syncs a reservation named
+by a hash of the thread and turn IDs under
+`${XDG_STATE_HOME:-$HOME/.local/state}/agentcontextguard`. Use one persistent
+local state directory across all invocations. Each attempted turn keeps one
+small file. A crash, rejection or lost reply leaves the reservation intact.
+This guarantees at most one attempt per turn with intact state. Exactly-once
+acceptance cannot be guaranteed across network failures. On an unconfirmed
+result inspect the turn and checkpoint manually if needed. Never clear state
+during active turns. A new turn gets a new reservation.
+
+## Optional systemd user service
+
+With the installation above and the same XDG environment in your user manager,
+run these commands from the checkout after validating dry-run.
+
+```sh
+units="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+mkdir -p "$units"
+install -m 644 agent-context-guard.service "$units/"
+systemctl --user daemon-reload
+systemctl --user enable --now agent-context-guard.service
+journalctl --user -u agent-context-guard.service -f
+```
+
+### Uninstall
+
+If installed as a service, disable it first.
+
+```sh
+systemctl --user disable --now agent-context-guard.service
+rm "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/agent-context-guard.service"
+systemctl --user daemon-reload
+```
+
+Stop any foreground watcher with Ctrl+C. Remove only the dedicated environment
+created above with `rm -r "$HOME/.local/share/agentcontextguard/venv"`.
+Configuration and duplicate records remain available for reinstall. For a full
+purge after all monitored turns end, remove the two application-specific
+configuration and state directories described above.
+
+## Build and test
+
+```sh
+"$venv/bin/python" -m pip wheel --no-deps . -w dist
+"$venv/bin/python" -m unittest discover -s tests -v
+```
+
+Tests use disposable loopback HTTP and Unix WebSocket fixtures. Set
+`GUARD_CLI="$venv/bin/agent-context-guard"` in the test environment to exercise
+the installed command. Live model and agent compatibility remains unverified.

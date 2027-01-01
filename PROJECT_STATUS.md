@@ -1,30 +1,42 @@
-# AgentContextGuard - Project Status
+# AgentContextGuard — standalone release candidate
 
-## Current milestone
+**PRODUCT INCOMPLETE pending live acceptance.** Version 1.0.0rc1 on
+`forge/standalone` builds on 2335fee528aa64d1bf77d9aca8cc568a78445621.
+The goal is independent context monitoring and timely, targeted checkpoint
+instructions without starting models or agents or executing project actions.
 
-Not started.
+## Delivered
 
-## Last known-good state
+Python 3.11+ CLI, TOML configuration, read-only status and dry-run, single
+check and watch modes, llama.cpp current slot measurement, Codex Unix
+WebSocket discovery and guarded steering. Includes MIT license, installation
+and removal guide, optional systemd user unit and fixture tests.
 
-Initial shared project bootstrap.
+## Evidence
 
-## Current owner
+- Fedora 45, Python 3.15.3. Source and installed command each passed 13 tests
+  with `python -m unittest discover -s tests -v` (use GUARD_CLI for installed
+  integration tests). Tested websockets 15.0.1 and 16.1.1.
+- Clean temporary venv installation from source, then final wheel installation
+  and pip check passed. Local pip wheel --no-build-isolation --no-deps SHA-256
+  `2a18c9ad01e9a6d7f16718d7cd9f09e969f41cb8dffb983d6f4a4585826e4bd0`.
+- Disposable HTTP and Unix WebSocket servers verified targeted acceptance,
+  contention, restart suppression and unconfirmed delivery. Initial sandbox
+  DNS and socket restrictions resolved for isolated tests. The default unit
+  executable was absent as expected. systemd-analyze --user verify passed
+  with ExecStart redirected to the temporary CLI.
+- No live deployment, service activation, agent/model launch or publication.
+  Python 3.11 and live API compatibility remain untested.
 
-Forge.
+## Limits and rollback
+
+Use only a dedicated endpoint and provider. Slot ownership relies on this
+operator guarantee. No universal cross-service turn ID exists. Reservations
+prevent retries after uncertain delivery, so an interrupted send can be missed.
+Stop the watcher and follow README removal instructions. Retain reservations
+until all affected turns end. No monitored project changes require rollback.
 
 ## Next action
 
-Define the first concrete milestone and create an agent-owned working branch
-(forge/*, qwen/*, glimmer/*, kat/* or chatgpt/* as appropriate).
-
-## Important constraints
-
-- Forge owns /home/reason/Projects/ForgeProjects/AgentContextGuard.
-- Qwen owns /home/reason/Projects/QwenProjects/AgentContextGuard.
-- Glimmer owns /home/reason/Projects/GlimmerProjects/AgentContextGuard.
-- KatCoder owns /home/reason/Projects/KatCoderProjects/AgentContextGuard.
-- ChatGPT owns /home/reason/Projects/ChatGPTProjects/AgentContextGuard.
-- Exchange committed work through handoff.
-- Mirror every meaningful checkpoint to the GitHub remote named github.
-- A complete checkpoint requires local HEAD, handoff, and github to have the same full SHA.
-- Preserve meaningful work with commits/checkpoints before switching agents.
+With separate authorization, run dry-run during a known active turn on a
+dedicated pair and compare the reported usage and target with that session.

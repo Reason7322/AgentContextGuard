@@ -1,0 +1,10 @@
+# Confirm exclusive use only after reading the README.
+dedicated = false
+model = "local-code"
+provider = "local"
+workspace = "~/src/example"
+socket = "~/.codex/app-server.sock"
+endpoint = "http://127.0.0.1:8080"
+threshold = "85%" # or an integer token count, e.g. 28000
+interval = 5
+message = "Pause new work. Save progress and write a handoff, then stop."

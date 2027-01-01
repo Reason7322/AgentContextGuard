@@ -1,0 +1,13 @@
+[Unit]
+Description=AgentContextGuard context monitor
+
+[Service]
+ExecStart=%h/.local/share/agentcontextguard/venv/bin/agent-context-guard watch
+Restart=on-failure
+RestartPreventExitStatus=2
+RestartSec=15
+UMask=0077
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target
