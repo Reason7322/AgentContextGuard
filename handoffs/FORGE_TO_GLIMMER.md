@@ -24,3 +24,11 @@ preserve state when disabling the watcher. No release or merge authorized.
 
 Next action, subject to separate authorization, is a read-only dry-run on
 a known active dedicated pair to verify target and counters.
+
+## README update
+
+Updated the About description and Astra 6.3 credit. The approved full
+screenshot matches the supplied PNG by SHA-256 and illustrates a reference
+guard. No runtime changes or new active-turn evidence. Reverting the README
+change would leave the image in Git history. Next check the default README
+and image on GitHub.

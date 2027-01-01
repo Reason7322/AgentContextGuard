@@ -1,4 +1,4 @@
-> This application is 100% vibe coded by OpenAI GPT-6. Use it at your own discretion.
+> This application is 100% vibe coded by OpenAI Astra 6.3. Use it at your own discretion.
 
 # AgentContextGuard
 
@@ -9,6 +9,12 @@ executes Git, edits the monitored project or ends a session. The receiving
 agent can act on the instruction using its own permissions.
 
 **1.0.0rc1 · Linux · Python 3.11+ · [MIT](LICENSE)**
+
+[![Glimmer receives a checkpoint instruction at 111,480 of 131,072 tokens and begins saving its work.](docs/checkpoint.png)](docs/checkpoint.png)
+
+*Glimmer’s existing context guard in action. At 85% usage, the agent pauses
+engineering work and begins a checkpoint. AgentContextGuard lets you customize
+the instruction for your own workflow.*
 
 ## Is this setup supported?
 
