@@ -1,6 +1,6 @@
 # AgentContextGuard — standalone release candidate
 
-**PRODUCT INCOMPLETE pending active-turn acceptance.** Version 1.0.0rc2 on
+**PRODUCT INCOMPLETE pending active-turn acceptance.** Version 1.0.0rc3 on
 `forge/standalone` builds on 2335fee528aa64d1bf77d9aca8cc568a78445621.
 The goal is independent context monitoring and timely, targeted checkpoint
 instructions without starting models or agents or executing project actions.
@@ -76,3 +76,21 @@ The README links the AppImage and documents setup, dry-run and watch.
 No binary or tag changes. The prerelease flag can be restored independently.
 The previous packaged fixture run passed all 19 tests. Live active-turn
 delivery remains unverified. Next check the public README download link.
+
+## 1.0.0rc3 AppImage user service
+
+RC2 had no install-service command. RC3 refuses temporary and download
+locations, including symlink targets, and suggests a permanent user bin
+location. It writes a new user unit only. Activation remains explicit.
+
+Five focused tests passed. All 24 unittest cases passed with GUARD_CLI set
+to the locally assembled RC3 AppImage using the RC2 packaging recipe and
+updated version. SHA-256
+`2e150e5de89ef764d86e85ac76e66d09d836281e4352e4320da0366617253fdd`.
+Native AppImage probes in disposable homes rejected temporary, Downloads
+and symlink paths before unit creation. The permanent copy installed from
+a temporary working directory, passed systemd-analyze --user verify and
+refused a repeat install over the existing unit. No live service started.
+No known test failures. Live activation and active-turn delivery untested.
+To roll back an installation, disable the unit and remove the unit file as
+documented. No RC3 publication. Next action is owner review for promotion.

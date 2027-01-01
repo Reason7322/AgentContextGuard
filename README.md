@@ -219,6 +219,33 @@ during active turns. A new turn gets a new reservation.
 
 ## Optional systemd user service
 
+### AppImage builds with install-service (1.0.0rc3 and later)
+
+The linked RC2 download predates this command. Check your build with
+`--help`. For builds that list `install-service`, move the executable to
+a permanent path first. From the directory containing the downloaded file:
+
+```sh
+mkdir -p "$HOME/.local/bin"
+app="$HOME/.local/bin/AgentContextGuard-x86_64.AppImage"
+mv -n AgentContextGuard-1.0.0rc3-x86_64.AppImage "$app"
+chmod +x "$app"
+"$app" install-service
+```
+
+Check for an existing destination before moving. The installer refuses
+temporary directories and Downloads, resolves symlinks, and never moves the
+binary or overwrites a unit. Keep the executable at the installed path.
+It uses the default guard configuration and writes only the systemd user
+unit. After setup and a successful dry-run, start monitoring explicitly:
+
+```sh
+systemctl --user daemon-reload
+systemctl --user enable --now agent-context-guard.service
+```
+
+### Source checkout
+
 With the source checkout installation and the same XDG environment in your user manager,
 run these commands from the checkout after validating dry-run.
 

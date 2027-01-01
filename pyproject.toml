@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agentcontextguard"
-version = "1.0.0rc2"
+version = "1.0.0rc3"
 description = "Monitor llama.cpp context usage and steer one validated Codex turn"
 readme = "README.md"
 requires-python = ">=3.11"

@@ -99,7 +99,7 @@ def open_socket(path, config=None):
         require(struct.unpack("3i", peer)[1] == os.getuid(), "wrong socket peer")
         agent = Codex(conn, config)
         agent.call("initialize", {"clientInfo": {
-            "name": "agentcontextguard", "version": "1.0.0rc2"}})
+            "name": "agentcontextguard", "version": "1.0.0rc3"}})
         conn.send(json.dumps({"method": "initialized"}))
         yield agent
     finally:

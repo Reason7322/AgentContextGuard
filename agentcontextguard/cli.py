@@ -91,26 +91,30 @@ def poll(config, mode):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["setup", "status", "dry-run", "once", "watch"],
-                        help="setup creates a configuration interactively")
+    parser.add_argument("mode", choices=["setup", "status", "dry-run", "once", "watch", "install-service"],
+                        help="setup creates a configuration, install-service writes an AppImage user unit")
     parser.add_argument("--config", type=Path)
     args = parser.parse_args()
     logging.basicConfig(format="%(levelname)s %(message)s", level=logging.INFO)
     try:
+        if args.mode == "install-service":
+            from .service import install
+            require(args.config is None, "install-service uses the default configuration only")
+            return install(directory("CONFIG", ".config").parent)
         path = args.config or directory("CONFIG", ".config") / "config.toml"
         if args.mode == "setup":
             from .setup import setup
             return setup(path)
         config = Config.load(path)
     except (KeyboardInterrupt, EOFError):
-        logging.error("setup cancelled")
+        logging.error("%s cancelled", args.mode)
         return 2
     except Refusal as exc:
         logging.error("%s", exc)
         return 2
     except (OSError, ValueError, RuntimeError, HTTPException, WebSocketException) as exc:
-        if args.mode == "setup":
-            logging.error("setup failed (%s), check paths and services", type(exc).__name__)
+        if args.mode in ("setup", "install-service"):
+            logging.error("%s failed (%s), check paths and services", args.mode, type(exc).__name__)
         else:
             logging.error("cannot load configuration or workspace (%s), try setup",
                           type(exc).__name__)
