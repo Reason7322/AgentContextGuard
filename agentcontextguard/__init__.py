@@ -28,6 +28,13 @@ def absolute(value):
     return path
 
 
+def validate_endpoint(endpoint):
+    match = isinstance(endpoint, str) and re.fullmatch(
+        r"http://(?:127\.0\.0\.1|localhost|\[::1\]):([1-9][0-9]{0,4})", endpoint)
+    require(match and int(match[1]) <= 65535, "expected HTTP loopback origin with port")
+    return endpoint
+
+
 @dataclass(frozen=True)
 class Config:
     model: str
@@ -44,6 +51,11 @@ class Config:
     def load(cls, path):
         with path.open("rb") as stream:
             data = tomllib.load(stream)
+        return cls.parse(data)
+
+    @classmethod
+    def parse(cls, values):
+        data = dict(values)
         for key in ("model", "provider", "workspace", "socket", "dedicated"):
             require(key in data, f"missing setting {key}")
         require(data.keys() <= cls.__annotations__.keys(), "unknown configuration key")
@@ -59,9 +71,7 @@ class Config:
                 and len(config.message) <= 16384, "invalid checkpoint message")
         require(type(config.interval) is int and 1 <= config.interval <= 3600,
                 "interval must be 1..3600 seconds")
-        match = isinstance(config.endpoint, str) and re.fullmatch(
-            r"http://(?:127\.0\.0\.1|localhost|\[::1\]):([1-9][0-9]{0,4})", config.endpoint)
-        require(match and int(match[1]) <= 65535, "expected HTTP loopback origin with port")
+        validate_endpoint(config.endpoint)
         t = config.threshold
         require((type(t) is int and t > 0) or
                 (isinstance(t, str) and re.fullmatch(r"(?:[1-9][0-9]?|100)%", t)),

@@ -45,8 +45,16 @@ class Llama:
         self.origin = urlsplit(config.endpoint)
         self.model = config.model
 
+    @classmethod
+    def discover(cls, endpoint):
+        return single(obj(cls.request(urlsplit(endpoint), "/v1/models")).get("data"))
+
     def get(self, path):
-        conn = HTTPConnection(self.origin.hostname, self.origin.port, timeout=3)
+        return self.request(self.origin, path)
+
+    @staticmethod
+    def request(origin, path):
+        conn = HTTPConnection(origin.hostname, origin.port, timeout=3)
         try:
             conn.request("GET", path)
             response = conn.getresponse()
@@ -57,13 +65,15 @@ class Llama:
         finally:
             conn.close()
 
-    def sample(self):
+    def sample(self, expected_capacity=None):
         model = single(obj(self.get("/v1/models")).get("data"))
         require(model.get("id") == self.model, "model ID mismatch")
         slot = single(self.get("/slots"))
         capacity = counter(slot.get("n_ctx"))
         require(capacity and counter(obj(model.get("meta")).get("n_ctx")) == capacity,
                 "model and slot capacities disagree")
+        require(expected_capacity is None or capacity == expected_capacity,
+                "context capacity changed")
         if slot.get("is_processing") is False:
             return None
         require(slot.get("is_processing") is True, "unknown slot activity")
@@ -73,19 +83,23 @@ class Llama:
         return Sample(counter(slot.get("id_task")), used, capacity)
 
 
-@contextmanager
 def connect(config):
-    info = config.socket.lstat()
+    return open_socket(config.socket, config)
+
+
+@contextmanager
+def open_socket(path, config=None):
+    info = path.lstat()
     require(stat.S_ISSOCK(info.st_mode) and info.st_uid == os.getuid(),
             "expected a Unix socket owned by this user")
-    conn = unix_connect(path=str(config.socket), uri="ws://localhost/",
+    conn = unix_connect(path=str(path), uri="ws://localhost/",
                         open_timeout=3, close_timeout=2, proxy=None)
     try:
         peer = conn.socket.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
         require(struct.unpack("3i", peer)[1] == os.getuid(), "wrong socket peer")
         agent = Codex(conn, config)
         agent.call("initialize", {"clientInfo": {
-            "name": "agentcontextguard", "version": "1.0.0rc1"}})
+            "name": "agentcontextguard", "version": "1.0.0rc2"}})
         conn.send(json.dumps({"method": "initialized"}))
         yield agent
     finally:
@@ -114,20 +128,28 @@ class Codex:
             return obj(msg.get("result"))
         raise TimeoutError
 
-    def active(self):
+    def loaded(self):
         page = self.call("thread/loaded/list", {"limit": 100})
         ids = page.get("data")
         require(page.get("nextCursor") is None and isinstance(ids, list)
                 and len(ids) <= 100, "incomplete loaded thread list")
-        selected = None
         for tid in ids:
             thread = obj(self.call("thread/read", {
                 "threadId": identifier(tid), "includeTurns": False}).get("thread"))
             require(thread.get("id") == tid, "thread identity mismatch")
             status = obj(thread.get("status")).get("type")
-            if status == "idle":
+            require(status in ("active", "idle"), "unknown loaded thread state")
+            yield thread
+
+    def active(self):
+        return self.select(self.loaded())
+
+    def select(self, threads):
+        selected = None
+        for thread in threads:
+            tid = thread["id"]
+            if thread["status"]["type"] == "idle":
                 continue
-            require(status == "active", "unknown loaded thread state")
             require(selected is None, "multiple active threads")
             require(thread.get("source") in ("cli", "vscode", "appServer"),
                     "unsupported thread source")

@@ -91,17 +91,29 @@ def poll(config, mode):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["status", "dry-run", "once", "watch"])
+    parser.add_argument("mode", choices=["setup", "status", "dry-run", "once", "watch"],
+                        help="setup creates a configuration interactively")
     parser.add_argument("--config", type=Path)
     args = parser.parse_args()
     logging.basicConfig(format="%(levelname)s %(message)s", level=logging.INFO)
     try:
-        config = Config.load(args.config or directory("CONFIG", ".config") / "config.toml")
+        path = args.config or directory("CONFIG", ".config") / "config.toml"
+        if args.mode == "setup":
+            from .setup import setup
+            return setup(path)
+        config = Config.load(path)
+    except (KeyboardInterrupt, EOFError):
+        logging.error("setup cancelled")
+        return 2
     except Refusal as exc:
         logging.error("%s", exc)
         return 2
-    except (OSError, ValueError, RuntimeError) as exc:
-        logging.error("cannot load configuration or workspace (%s)", type(exc).__name__)
+    except (OSError, ValueError, RuntimeError, HTTPException, WebSocketException) as exc:
+        if args.mode == "setup":
+            logging.error("setup failed (%s), check paths and services", type(exc).__name__)
+        else:
+            logging.error("cannot load configuration or workspace (%s), try setup",
+                          type(exc).__name__)
         return 2
     previous = None
     while True:

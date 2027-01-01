@@ -178,16 +178,88 @@ class Integration(Fixture):
             ws.send('{"method":"notice"}')
             ws.send(json.dumps(dict(id=req["id"], **response)))
 
-    def invoke(self, mode="once", code=0):
+    def invoke(self, mode="once", code=0, answers=""):
         exe = os.environ.get("GUARD_CLI")
         command = [exe] if exe else [sys.executable, "-c",
                                     "from agentcontextguard.cli import main; exit(main())"]
         result = subprocess.run([*command, mode, "--config", str(self.file)],
-                                env=dict(os.environ, XDG_STATE_HOME=str(self.state)),
+                                env=dict(os.environ, XDG_STATE_HOME=str(self.state),
+                                         CODEX_HOME=str(self.root)), input=answers,
                                 capture_output=True, text=True, timeout=12)
         self.assertEqual(result.returncode, code, result.stderr)
         self.assertNotIn("Traceback", result.stderr)
-        return result.stderr
+        return result.stdout + result.stderr
+
+    def wizard(self, answers, code=0, discover=True):
+        self.file = self.root / "guard" / "config.toml"
+        if discover:
+            (self.root / "app-server.sock").symlink_to(self.sock)
+            (self.root / "config.toml").write_text(
+                f'[model_providers.local]\nbase_url = "http://127.0.0.1:{self.http.server_port}/v1"\n')
+        output = self.invoke("setup", code, answers)
+        self.assertFalse(self.calls)
+        self.assertFalse(self.state.exists())
+        if code:
+            self.assertFalse(self.file.exists())
+        return output
+
+    def test_setup_detect_and_roundtrip(self):
+        message = 'Save "notes" and C:\\work ✓'
+        output = self.wizard(f"\n\n80\n9\n{message}\nyes\nyes\n")
+        self.assertIn("Trigger at 80 of 100", output)
+        config = Config.load(self.file)
+        self.assertEqual(config.message, message)
+        self.assertEqual(config.socket, self.sock)
+        self.assertEqual(config.interval, 9)
+        self.assertEqual(config.threshold, 80)
+        self.assertEqual(self.file.stat().st_mode & 0o777, 0o600)
+        self.assertIn("would steer", self.invoke("dry-run"))
+        original = self.file.read_bytes()
+        self.assertIn("already exists", self.invoke("setup", 2))
+        self.assertEqual(original, self.file.read_bytes())
+        self.assertFalse(self.calls)
+
+    def test_setup_ambiguous_socket(self):
+        control = self.root / "app-server-control"
+        control.mkdir()
+        other = unix_serve(self.handler, path=str(control / "app-server-control.sock"))
+        self.start(other)
+        self.assertIn("is required", self.wizard("\n", 2))
+
+    def test_setup_profile_mismatch(self):
+        self.wizard("", 2)
+        (self.root / "config.toml").write_text(
+            'model_provider = "local"\nmodel = "other"\n')
+        answers = f"\nhttp://127.0.0.1:{self.http.server_port}\n"
+        self.assertIn("profile model mismatch", self.invoke("setup", 2, answers))
+        self.assertFalse(self.file.exists())
+
+    def test_setup_explicit_idle(self):
+        self.slot["is_processing"] = False
+        self.thread["status"]["type"] = "idle"
+        self.wizard(f"{self.sock}\nhttp://127.0.0.1:{self.http.server_port}\n"
+                    "\n\n\ny\ny\n", discover=False)
+        self.assertEqual(Config.load(self.file).threshold, "85%")
+        self.assertIn("idle slot", self.invoke("dry-run"))
+
+    def test_setup_cancel(self):
+        self.wizard("\n\n\n\n\ny\nn\n")
+        self.assertFalse(self.file.exists())
+        self.assertIn("exclusive pairing", self.invoke("setup", 2, "\n\n\n\n\nn\n"))
+        self.assertIn("cancelled", self.invoke("setup", 2))
+        self.assertFalse(self.file.exists())
+
+    def test_setup_reject(self):
+        self.assertIn("exceeds context", self.wizard("\n\n101\n\n\n", 2))
+        self.assertIn("loopback", self.invoke("setup", 2, "\nhttps://example.org\n"))
+        self.slot["n_ctx"] = 200
+        self.assertIn("disagree", self.invoke("setup", 2, "\n\n\n\n\ny\n"))
+        self.thread["model"] = "wrong"
+        self.assertIn("model mismatch", self.invoke("setup", 2, "\n\n"))
+        self.page["data"] = ["t", "t"]
+        self.assertIn("exactly one", self.invoke("setup", 2, "\n"))
+        self.assertFalse(self.file.exists())
+        self.assertFalse(self.calls)
 
     def test_read_only(self):
         for mode in ("status", "dry-run"):

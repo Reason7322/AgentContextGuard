@@ -32,3 +32,18 @@ screenshot matches the supplied PNG by SHA-256 and illustrates a reference
 guard. No runtime changes or new active-turn evidence. Reverting the README
 change would leave the image in Git history. Next check the default README
 and image on GitHub.
+
+## 1.0.0rc2 interactive setup
+
+The setup command discovers profile socket and provider hints, verifies a
+single loaded thread and llama.cpp slot, previews settings and writes a new
+private TOML file only after explicit confirmation. No existing files replaced.
+
+Source and installed wheel each passed 19 tests with Python 3.15.3 and
+websockets 15.0.1 using disposable services. Ran unittest discover -s tests
+and repeated outside the checkout with GUARD_CLI set to the installed command.
+Local pip wheel --no-build-isolation --no-deps SHA-256
+`d38e5d2fb98fc07d3de137fd48507e243798ecf2c06cef7f8cd4fe4b2690dcab`.
+No known fixture failures. Live wizard and active steering remain unverified.
+No deployment. To roll back, retain the previous installation and config.
+Next action is owner review of RC2 for main integration.

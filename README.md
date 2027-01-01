@@ -8,7 +8,7 @@ without inference. It never starts either service, types into a terminal,
 executes Git, edits the monitored project or ends a session. The receiving
 agent can act on the instruction using its own permissions.
 
-**1.0.0rc1 · Linux · Python 3.11+ · [MIT](LICENSE)**
+**1.0.0rc2 · Linux · Python 3.11+ · [MIT](LICENSE)**
 
 [![Glimmer receives a checkpoint instruction at 111,480 of 131,072 tokens and begins saving its work.](docs/checkpoint.png)](docs/checkpoint.png)
 
@@ -56,6 +56,39 @@ python3 -m venv "$venv"
 "$venv/bin/python" -m pip install .
 export PATH="$venv/bin:$PATH"
 config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/agentcontextguard"
+agent-context-guard setup
+agent-context-guard dry-run
+```
+
+## Interactive setup
+
+Have one thread open on your existing Codex App Server. An idle thread is
+fine. The wizard never launches services, starts monitoring or sends a message.
+
+1. Choose a Unix socket or enter its path. Setup checks `app-server.sock`
+   and `app-server-control/app-server-control.sock` under `CODEX_HOME`
+   (default `~/.codex`). It resolves links and requires an explicit selection
+   when multiple sockets are present.
+2. Check the detected provider and workspace. For a discovered socket, the
+   wizard reads the matching provider URL from the profile's `config.toml`
+   when available. Otherwise supply the loopback origin without `/v1`.
+   No ports are scanned. Verify the reported model and context capacity.
+3. Press Enter for 85% and five seconds, or enter your own threshold and
+   interval. Enter a one-line checkpoint message or accept the default.
+4. Review the TOML preview. Confirm exclusive use only if the pairing above
+   is guaranteed. Setup rechecks the services and asks before saving.
+
+The default file is `$config_dir/config.toml`. Setup creates a private file
+and never replaces an existing path. To try another configuration, use
+`agent-context-guard setup --config "$config_dir/alternate.toml"` and pass
+the same option to dry-run and watch. For a different Codex profile, set
+`CODEX_HOME` before running setup. Ctrl+C cancels the prompts.
+
+## Manual setup
+
+For manual configuration or multiline messages, use the example instead.
+
+```sh
 mkdir -p "$config_dir"
 cp -n config.example.toml "$config_dir/config.toml"
 ```
@@ -77,7 +110,7 @@ readlink -e "$HOME/.codex/app-server.sock"
 
 Set `socket` to the printed path. If nothing prints, check the configured
 path and whether the server is running. Recheck the target after a server
-restart. There is no automatic discovery.
+restart. Only the setup wizard discovers candidates.
 
 Replace the first five settings below with your verified values.
 The last four show the defaults.
