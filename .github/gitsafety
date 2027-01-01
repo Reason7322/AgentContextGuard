@@ -1,0 +1,315 @@
+#!/usr/bin/python3 -I
+"""GitSafety v1. Use only a trusted installation to enroll repositories."""
+import hashlib
+import json
+import os
+from pathlib import Path, PurePosixPath
+import re
+import shlex
+import stat
+import subprocess
+import sys
+import tarfile
+import zipfile
+
+os.environ.update(GIT_NO_REPLACE_OBJECTS="1", GIT_NO_LAZY_FETCH="1")
+SELF = Path(__file__).resolve()
+NAME = "Reason7322"
+EMAIL = "200407878+Reason7322@users.noreply.github.com"
+IDENT = f"{NAME} <{EMAIL}>"
+LIMIT = 16 * 1024 * 1024
+LEDGER = ".gitsafety-allow.json"
+EVENTS = ("pre-commit", "pre-merge-commit", "commit-msg", "pre-push", "applypatch-msg", "pre-applypatch")
+SECRET_PATTERN = re.compile(
+    r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|(?:gh[pousr]_|github_pat_|glpat-|xox[baprs]-|sk-(?:proj-)?)[\w-]{12,}"
+    r"|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[\w-]{35}|eyJ[\w-]{10,}\.[\w-]+\.[\w-]+"
+    r"|[a-z]{2,20}://[^/\s:@]+:[^/\s@]+@|\bbearer\s+[\w.-]{10,}"
+    r"""|\b(?:[\w-]*[_-])?(?:password|passwd|secret|token|api[_-]?key|access[_-]?key|client[_-]?secret)["']?\s*[:=]\s*["']?(?!\$|os\.getenv|process\.env)[a-z0-9+/_.!@#=-]{5,}""",
+    re.I)
+ADDRESS = re.compile(r"[\w.+-]{1,128}@[\w.-]+\.[a-z]{2,}\b", re.I)
+PRIVATE = re.compile(
+    r"(^|/)(?:\.env(?:$|\.(?!example$|sample$|template$))|\.ssh/|\.aws/|\.gnupg/|\.codex/|\.claude/|"
+    r"\.netrc$|\.npmrc$|\.pypirc$|id_(?:rsa|ed25519)|credentials?(?:\.|/|$)|secrets?(?:\.|/|$)|"
+    r"memory(?:\.md|/)|user\.md|profile\.json|context\.(?:json|txt)|(?:user|local|private)[_-]context\.|personal(?:[-_. ]|/)|private(?:[-_. ]|/)|"
+    r"[^/]*(?:conversation|chat[-_ ]?(?:export|history|log)|transcript|personal[-_ ]context)[^/]*\.(?:jsonl?|html?|txt|md)$)"
+    r"|\.(?:pem|p12|pfx|key|kdbx|sqlite3?|db|log|bak|dump|har)$", re.I)
+REVIEW = re.compile(r"screenshot|hyprshot|screen[-_ ]?capture|\.(?:png|jpe?g|gif|webp|bmp|pdf|zip|gz|xz|7z|tar|rar|exe|dll|so|bin|o|class|jar|pyc|wasm|pdb|appimage|mp[34]|webm|mov)$", re.I)
+PUBLIC = re.compile(r"/(?:home|Users)/[^/\s]+/|[A-Za-z]:[\\/]Users[\\/]", re.I)
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def git(*args):
+    return subprocess.run(["git", *args], stdout=subprocess.PIPE, check=True).stdout
+
+
+def line(*args):
+    return git(*args).decode().strip()
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def identity(value, where):
+    require(re.fullmatch(re.escape(IDENT) + r" -?\d+ [+-]\d{4}", value),
+            f"{where}: expected {IDENT}. Check local user.name, user.email and GIT_* identity overrides")
+
+
+def inspect_text(text, where, public=False):
+    require(not SECRET_PATTERN.search(text), f"{where}: possible credential. Remove it and rotate if exposed")
+    for addr in ADDRESS.findall(text):
+        require(addr == EMAIL or addr.lower().split("@")[-1] in ("example.com", "example.org", "example.net", "example.invalid"),
+                f"{where}: unapproved email. Use the approved noreply identity or a reserved example")
+    require(not re.search(r'"(?:chat_messages|current_node|conversation_id|mapping|messages)"\s*:', text)
+            or not re.search(r'"(?:author|role|create_time|messages)"\s*:', text),
+            f"{where}: possible conversation export")
+    require(not (re.search(r'"role"\s*:\s*"(user|assistant)"', text)
+                 and re.search(r'"content"\s*:', text) and text.count('"role"') > 1),
+            f"{where}: possible conversation transcript")
+    if public:
+        require(not PUBLIC.search(text), f"{where}: remove personal filesystem paths before publication")
+
+
+def blob(oid):
+    require(int(line("cat-file", "-s", oid)) <= LIMIT, f"{oid}: file exceeds 16 MiB inspection limit")
+    return git("cat-file", "blob", oid)
+
+
+def check(path, data, allowed, where, public=False):
+    require(len(data) <= LIMIT, f"{where}: file exceeds inspection limit")
+    require(path.isprintable() and "\\" not in path, f"{where}: ambiguous path")
+    inspect_text(path, where, public)
+    require(not PRIVATE.search(path), f"{where}: private file. Keep outside Git")
+    if public:
+        require(not re.search(r"\.(zip|tar|gz|xz|7z|rar|jar)$", path, re.I)
+                and not data.startswith((b"PK\x03\x04", b"\x1f\x8b")), f"{where}: unpack nested archive for review")
+        require(not re.search(r"(^|/)(handoffs/|PROJECT_STATUS\.md$|AGENTS\.md$|\.worktrees/)", path, re.I),
+                f"{where}: internal engineering material")
+    require(not data.startswith(b"version https://git-lfs.github.com/spec/"), f"{where}: uninspected LFS pointer")
+    text = data.decode("utf-8", "replace")
+    inspect_text(text, where, public)
+    if REVIEW.search(path) or b"\0" in data or "\ufffd" in text or data.startswith((b"MZ", b"\x7fELF", b"PK\x03\x04")):
+        sha = digest(data)
+        require(allowed.get(path) == sha, f"{where}: binary or screenshot. Review manually before allowing exact SHA256 {sha} in {LEDGER}")
+
+
+def ledger(entries):
+    if LEDGER not in entries:
+        return {}
+    raw = blob(entries[LEDGER])
+    inspect_text(raw.decode(), LEDGER)
+    rules = json.loads(raw)
+    require(isinstance(rules, list), f"{LEDGER}: expected a list")
+    result = {}
+    for rule in rules:
+        p = rule["path"]
+        require(set(rule) == {"path", "sha256", "reason"} and p in entries and p != LEDGER and p not in result
+                and re.fullmatch("[0-9a-f]{64}", rule["sha256"]) and len(rule["reason"].strip()) >= 12
+                and digest(blob(entries[p])) == rule["sha256"], f"{LEDGER}: stale or invalid exact exception")
+        result[p] = rule["sha256"]
+    return result
+
+
+def tree(rev, parent=None, public=False):
+    entries = {}
+    for item in git("ls-tree", "-rz", rev).split(b"\0")[:-1]:
+        meta, name = item.split(b"\t", 1)
+        mode, kind, oid = meta.decode().split()
+        path = name.decode()
+        require(mode in ("100644", "100755") and kind == "blob", f"{rev}:{path!r}: unsupported link or submodule")
+        entries[path] = oid
+    allowed = ledger(entries)
+    paths = entries.keys()
+    if parent:
+        changed = git("diff-tree", "-r", "--no-renames", "--name-only", "-z", parent, rev).decode().split("\0")
+        if LEDGER not in changed:
+            paths = paths & set(changed)
+    for path in sorted(paths):
+        check(path, blob(entries[path]), allowed, f"{rev}:{path!r}", public)
+    return entries, allowed
+
+
+def history(tips, public=False, fresh=False):
+    require(line("rev-parse", "--is-shallow-repository") == "false", "fetch complete history with git fetch --unshallow")
+    require(not Path(line("rev-parse", "--git-path", "info/grafts")).exists(), "unsupported grafts")
+    cache = Path(line("rev-parse", "--git-common-dir")) / "gitsafety-v1" / digest(SELF.read_bytes())
+    pending, seen = list(tips), set()
+    while pending:
+        oid = pending.pop()
+        require(re.fullmatch("[0-9a-f]{40}|[0-9a-f]{64}", oid), "invalid object ID")
+        if oid in seen or (not fresh and (cache / oid).is_file()):
+            continue
+        seen.add(oid)
+        kind = line("cat-file", "-t", oid)
+        require(kind in ("commit", "tag"), f"{oid}: only commit history and annotated tags are supported")
+        require(int(line("cat-file", "-s", oid)) <= LIMIT, f"{oid}: oversized metadata")
+        raw = git("cat-file", kind, oid).decode()
+        inspect_text(raw, oid, public)
+        headers = raw.split("\n\n", 1)[0].splitlines()
+        for field in (("tagger",) if kind == "tag" else ("author", "committer")):
+            values = [h[len(field)+1:] for h in headers if h.startswith(field+" ")]
+            require(len(values) == 1, f"{oid}: missing or duplicate {field}")
+            identity(values[0], f"{oid} {field}")
+        if kind == "tag":
+            pending.append(headers[0].removeprefix("object "))
+        else:
+            parents = [h[7:] for h in headers if h.startswith("parent ")]
+            tree(oid, parents[0] if parents else None, public)
+            pending.extend(parents)
+    if not fresh:
+        cache.mkdir(parents=True, exist_ok=True)
+        for oid in seen:
+            (cache / oid).touch()
+
+
+def command(event):
+    return (f"test \"$(sha256sum {shlex.quote(str(SELF))} | cut -d' ' -f1)\" = {digest(SELF.read_bytes())} "
+            f"|| {{ echo 'GitSafety FAIL: restore trusted installation' >&2; exit 1; }}; "
+            f"exec {shlex.quote(str(SELF))} {event}")
+
+
+def enroll():
+    events = ("pre-receive",) if line("rev-parse", "--is-bare-repository") == "true" else EVENTS
+    require(not line("rev-parse", "--show-prefix"), "run install at repository root")
+    hooks = Path(line("rev-parse", "--git-common-dir")) / "hooks"
+    require(subprocess.run(["git", "config", "--get", "core.hooksPath"], capture_output=True).returncode == 1,
+            "custom hooksPath requires review before enrollment")
+    hooks.mkdir(exist_ok=True)
+    for event in events:
+        key = "hook.gitsafety-" + event
+        # A conventional guard still runs if configured hooks are lost or Git is downgraded.
+        guard = hooks / event
+        marker = "#!/bin/sh\n# GitSafety v1 guard\n"
+        require(not guard.is_symlink() and (not guard.exists() or guard.read_text().startswith(marker)),
+                f"preserve and review existing hook {event}")
+        guard.write_text(marker +
+                         f'test "$(git config --get {key}.command)" = {shlex.quote(command(event))} && '
+                         f"git hook list {event} | grep -Fxq gitsafety-{event} || "
+                         "{ echo 'GitSafety FAIL: rerun trusted install at repo root' >&2; exit 1; }\n")
+        guard.chmod(0o755)
+        git("config", "--local", key+".command", command(event))
+        git("config", "--local", key+".event", event)
+        require("gitsafety-"+event in line("hook", "list", event).splitlines(), f"Git lacks configured {event} hooks")
+    if events == EVENTS:
+        git("config", "--local", "user.name", NAME)
+        git("config", "--local", "user.email", EMAIL)
+
+
+def push(event):
+    tips = []
+    for row in sys.stdin:
+        if event == "pre-push":
+            _, oid, ref, _ = row.split()
+        else:
+            _, oid, ref = row.split()
+        if oid.strip("0"):
+            inspect_text(ref, "ref name")
+            tips.append(oid)
+    if tips:
+        history(tips)
+
+
+def refs():
+    for row in line("for-each-ref", "--format=%(objectname) %(refname)").splitlines():
+        oid, ref = row.split()
+        inspect_text(ref, "ref name")
+        yield oid
+
+
+def archive(file, entries, allowed, required):
+    names = set()
+    total = 0
+
+    def member(name, size, stream):
+        nonlocal total
+        total += size
+        path = PurePosixPath(name)
+        require(not path.is_absolute() and ".." not in path.parts and "\\" not in name
+                and 0 <= size <= LIMIT and total <= 128*1024*1024, "unsafe archive path or size")
+        key = str(path)
+        require(key in entries and key not in names, f"{key!r}: unexpected or duplicate package member")
+        names.add(key)
+        data = stream.read(LIMIT+1)
+        require(len(data) == size and data == blob(entries[key]), f"{key!r}: package differs from HEAD")
+        check(key, data, allowed, repr(key), True)
+
+    if zipfile.is_zipfile(file):
+        with zipfile.ZipFile(file) as z:
+            require(z.comment in (b"", line("rev-parse", "HEAD").encode()), "unexpected ZIP comment or wrong revision")
+            for item in z.infolist():
+                require(not stat.S_ISLNK(item.external_attr >> 16) and not item.comment, "ZIP link or comment")
+                if not item.is_dir():
+                    with z.open(item) as stream:
+                        member(item.filename, item.file_size, stream)
+    else:
+        with tarfile.open(file, "r:*") as t:
+            for item in t:
+                if not item.isdir():
+                    require(item.isfile(), "unsupported tar member")
+                    with t.extractfile(item) as stream:
+                        member(item.name, item.size, stream)
+    require(required <= names and names - required, "package needs license, redistribution materials and payload")
+    with file.open("rb") as stream:
+        print(hashlib.file_digest(stream, "sha256").hexdigest(), file)
+
+
+def release(files):
+    require(not git("status", "--porcelain", "--untracked-files=all"), "commit or isolate working changes and untracked files")
+    head = line("rev-parse", "HEAD")
+    history([head, *refs()], public=True, fresh=True)
+    entries, allowed = tree(head, public=True)
+    required = {"LICENSE", "REDISTRIBUTION.md"}
+    require(required <= entries.keys(), "provide LICENSE and REDISTRIBUTION.md (dependencies, notices, rights or none)")
+    license_text = blob(entries["LICENSE"]).lower()
+    require(all(x in license_text for x in (b"mit license", b"permission is hereby granted", b"copyright", b"as is", b"without warranty", b"substantial portions", b"liability", b"deal")) and len(license_text) >= 950,
+            "provide the complete Workshop MIT license")
+    require(len(blob(entries["REDISTRIBUTION.md"]).strip()) >= 12, "document redistribution rights")
+    required.update(p for p in entries if re.search(r"(^|/)(notice|third.party|licen[cs]e)", p, re.I))
+    for file in files:
+        archive(Path(file), entries, allowed, required)
+    print("Validated source", head, "and packages:", len(files))
+
+
+def main(args):
+    action, *rest = args
+    if action == "install":
+        enroll()
+    elif action == "clone":
+        src, dst = rest
+        git("clone", "--no-checkout", "--", src, dst)
+        os.chdir(dst)
+        enroll()
+        history(refs())
+        git("checkout")
+    elif action in ("pre-push", "pre-receive"):
+        push(action)
+    elif action in EVENTS:
+        for role in ("AUTHOR", "COMMITTER"):
+            identity(line("var", "GIT_"+role+"_IDENT"), role)
+        if action.endswith("-msg"):
+            inspect_text(Path(rest[0]).read_text(), "commit message")
+        else:
+            parent = subprocess.run(["git", "rev-parse", "--verify", "--quiet", "HEAD"], capture_output=True)
+            require(parent.returncode in (0, 1), "cannot determine index base")
+            tree(line("write-tree"), parent.stdout.decode().strip())
+    elif action == "history":
+        history([line("rev-parse", "HEAD"), *refs()], fresh=True)
+    elif action == "release":
+        release(rest)
+    else:
+        raise ValueError("use install | clone URL DIR | history | release [ZIP/TAR ...]")
+    if action not in EVENTS and action != "pre-receive":
+        print("GitSafety PASS", action, file=sys.stderr)
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1:])
+    except Exception as error:
+        print("GitSafety FAIL:", error, file=sys.stderr)
+        print("Correct the index or restore the scanner. For unsafe history preserve WIP and seek review before retrying.", file=sys.stderr)
+        sys.exit(1)
