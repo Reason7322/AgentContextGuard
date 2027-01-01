@@ -8,7 +8,36 @@ without inference. It never starts either service, types into a terminal,
 executes Git, edits the monitored project or ends a session. The receiving
 agent can act on the instruction using its own permissions.
 
-**1.0.0rc2 · Linux · Python 3.11+ · [MIT](LICENSE)**
+**[Download the Linux x86-64 AppImage](https://github.com/Reason7322/AgentContextGuard/releases/download/v1.0.0rc2/AgentContextGuard-1.0.0rc2-x86_64.AppImage)** · 19.6 MiB · [Latest release](https://github.com/Reason7322/AgentContextGuard/releases/latest) · [MIT](LICENSE)
+
+## Quick start with the AppImage
+
+Version 1.0.0rc2 bundles Python and websockets. Have one Codex thread open
+and a dedicated single-slot llama.cpp server running. Check the
+[connection requirements](#is-this-setup-supported) before confirming exclusive use.
+
+From the directory where you downloaded the file, run
+
+```sh
+chmod +x AgentContextGuard-1.0.0rc2-x86_64.AppImage
+./AgentContextGuard-1.0.0rc2-x86_64.AppImage setup
+./AgentContextGuard-1.0.0rc2-x86_64.AppImage dry-run
+```
+
+[Setup](#interactive-setup) creates a configuration. Skip it if you already
+have one. The dry run sends no instructions. When you're ready to enable
+delivery, start monitoring with
+
+```sh
+./AgentContextGuard-1.0.0rc2-x86_64.AppImage watch
+```
+
+Use the AppImage path in place of `agent-context-guard` in the examples below.
+If FUSE is unavailable, add `--appimage-extract-and-run` before the command,
+for example `./AgentContextGuard-1.0.0rc2-x86_64.AppImage --appimage-extract-and-run dry-run`.
+
+The [release page](https://github.com/Reason7322/AgentContextGuard/releases/tag/v1.0.0rc2)
+also provides the Python wheel, packaging sources and [SHA-256 checksums](https://github.com/Reason7322/AgentContextGuard/releases/download/v1.0.0rc2/SHA256SUMS).
 
 [![Glimmer receives a checkpoint instruction at 111,480 of 131,072 tokens and begins saving its work.](docs/checkpoint.png)](docs/checkpoint.png)
 
@@ -47,7 +76,7 @@ Codex App Server and an existing single-slot llama.cpp server.
 
 ## Install from a source checkout
 
-Use a Python installation with venv and pip. The sole runtime dependency,
+Use Python 3.11+ with venv and pip. The sole runtime dependency,
 `websockets`, supplies the Unix WebSocket transport.
 
 ```sh
@@ -78,7 +107,9 @@ fine. The wizard never launches services, starts monitoring or sends a message.
 4. Review the TOML preview. Confirm exclusive use only if the pairing above
    is guaranteed. Setup rechecks the services and asks before saving.
 
-The default file is `$config_dir/config.toml`. Setup creates a private file
+The default file is `~/.config/agentcontextguard/config.toml`. If you set
+`XDG_CONFIG_HOME`, its directory replaces `~/.config`. For the examples below,
+set `config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/agentcontextguard"`. Setup creates a private file
 and never replaces an existing path. To try another configuration, use
 `agent-context-guard setup --config "$config_dir/alternate.toml"` and pass
 the same option to dry-run and watch. For a different Codex profile, set
@@ -188,7 +219,7 @@ during active turns. A new turn gets a new reservation.
 
 ## Optional systemd user service
 
-With the installation above and the same XDG environment in your user manager,
+With the source checkout installation and the same XDG environment in your user manager,
 run these commands from the checkout after validating dry-run.
 
 ```sh

@@ -46,4 +46,9 @@ Local pip wheel --no-build-isolation --no-deps SHA-256
 `d38e5d2fb98fc07d3de137fd48507e243798ecf2c06cef7f8cd4fe4b2690dcab`.
 No known fixture failures. Live wizard and active steering remain unverified.
 No deployment. To roll back, retain the previous installation and config.
-Next action is owner review of RC2 for main integration.
+RC2 was integrated at 734fdbea7f2d4da06c674b1b6fec2bf15a60c45f.
+The v1.0.0rc2 release now appears as Latest with all four original assets.
+The README links the AppImage and documents setup, dry-run and watch.
+No binary or tag changes. The prerelease flag can be restored independently.
+The previous packaged fixture run passed all 19 tests. Live active-turn
+delivery remains unverified. Next check the public README download link.
