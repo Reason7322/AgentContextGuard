@@ -69,4 +69,9 @@ a temporary working directory, passed systemd-analyze --user verify and
 refused a repeat install over the existing unit. No live service started.
 No known test failures. Live activation and active-turn delivery untested.
 To roll back an installation, disable the unit and remove the unit file as
-documented. No RC3 publication. Next action is owner review for promotion.
+documented. RC3 was promoted and published as Latest at tag v1.0.0rc3
+(`6f66a0b46f867be5c33b598e94a49102849fc4d3`). All five Python modules
+matched Git, the wheel, the AppImage and the packaging sources. Anonymous
+downloads of all four assets matched the originals, including SHA256SUMS.
+The downloaded AppImage listed install-service. No live activation performed.
+Next action is to verify the RC3 download link on the default README.

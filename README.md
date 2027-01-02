@@ -8,20 +8,22 @@ without inference. It never starts either service, types into a terminal,
 executes Git, edits the monitored project or ends a session. The receiving
 agent can act on the instruction using its own permissions.
 
-**[Download the Linux x86-64 AppImage](https://github.com/Reason7322/AgentContextGuard/releases/download/v1.0.0rc2/AgentContextGuard-1.0.0rc2-x86_64.AppImage)** · 19.6 MiB · [Latest release](https://github.com/Reason7322/AgentContextGuard/releases/latest) · [MIT](LICENSE)
+**[Download the Linux x86-64 AppImage](https://github.com/Reason7322/AgentContextGuard/releases/download/v1.0.0rc3/AgentContextGuard-1.0.0rc3-x86_64.AppImage)** · 19.6 MiB · [Latest release](https://github.com/Reason7322/AgentContextGuard/releases/latest) · [MIT](LICENSE)
 
 ## Quick start with the AppImage
 
-Version 1.0.0rc2 bundles Python and websockets. Have one Codex thread open
+For background monitoring, see [Install the user service](#install-the-user-service).
+
+Version 1.0.0rc3 bundles Python and websockets. Have one Codex thread open
 and a dedicated single-slot llama.cpp server running. Check the
 [connection requirements](#is-this-setup-supported) before confirming exclusive use.
 
 From the directory where you downloaded the file, run
 
 ```sh
-chmod +x AgentContextGuard-1.0.0rc2-x86_64.AppImage
-./AgentContextGuard-1.0.0rc2-x86_64.AppImage setup
-./AgentContextGuard-1.0.0rc2-x86_64.AppImage dry-run
+chmod +x AgentContextGuard-1.0.0rc3-x86_64.AppImage
+./AgentContextGuard-1.0.0rc3-x86_64.AppImage setup
+./AgentContextGuard-1.0.0rc3-x86_64.AppImage dry-run
 ```
 
 [Setup](#interactive-setup) creates a configuration. Skip it if you already
@@ -29,15 +31,15 @@ have one. The dry run sends no instructions. When you're ready to enable
 delivery, start monitoring with
 
 ```sh
-./AgentContextGuard-1.0.0rc2-x86_64.AppImage watch
+./AgentContextGuard-1.0.0rc3-x86_64.AppImage watch
 ```
 
 Use the AppImage path in place of `agent-context-guard` in the examples below.
 If FUSE is unavailable, add `--appimage-extract-and-run` before the command,
-for example `./AgentContextGuard-1.0.0rc2-x86_64.AppImage --appimage-extract-and-run dry-run`.
+for example `./AgentContextGuard-1.0.0rc3-x86_64.AppImage --appimage-extract-and-run dry-run`.
 
-The [release page](https://github.com/Reason7322/AgentContextGuard/releases/tag/v1.0.0rc2)
-also provides the Python wheel, packaging sources and [SHA-256 checksums](https://github.com/Reason7322/AgentContextGuard/releases/download/v1.0.0rc2/SHA256SUMS).
+The [release page](https://github.com/Reason7322/AgentContextGuard/releases/tag/v1.0.0rc3)
+also provides the Python wheel, packaging sources and [SHA-256 checksums](https://github.com/Reason7322/AgentContextGuard/releases/download/v1.0.0rc3/SHA256SUMS).
 
 [![Glimmer receives a checkpoint instruction at 111,480 of 131,072 tokens and begins saving its work.](docs/checkpoint.png)](docs/checkpoint.png)
 
@@ -219,23 +221,25 @@ during active turns. A new turn gets a new reservation.
 
 ## Optional systemd user service
 
-### AppImage builds with install-service (1.0.0rc3 and later)
+### Install the user service
 
-The linked RC2 download predates this command. Check your build with
-`--help`. For builds that list `install-service`, move the executable to
-a permanent path first. From the directory containing the downloaded file:
+RC3 includes `install-service`. Stop any foreground watcher first. For a new
+installation, run these commands from the download directory. If the destination
+already exists, review it before replacing it.
 
 ```sh
 mkdir -p "$HOME/.local/bin"
 app="$HOME/.local/bin/AgentContextGuard-x86_64.AppImage"
-mv -n AgentContextGuard-1.0.0rc3-x86_64.AppImage "$app"
-chmod +x "$app"
-"$app" install-service
+if [ ! -e "$app" ] && [ ! -L "$app" ]; then
+    install -m 755 AgentContextGuard-1.0.0rc3-x86_64.AppImage "$app" &&
+        "$app" install-service
+else
+    echo "Existing installation at $app. No changes made."
+fi
 ```
 
-Check for an existing destination before moving. The installer refuses
-temporary directories and Downloads, resolves symlinks, and never moves the
-binary or overwrites a unit. Keep the executable at the installed path.
+The installer refuses temporary directories and Downloads, resolves symlinks,
+and never moves the binary or overwrites a unit. Keep the executable at the installed path.
 It uses the default guard configuration and writes only the systemd user
 unit. After setup and a successful dry-run, start monitoring explicitly:
 
